@@ -1,6 +1,7 @@
 import { readPolicy, recordEvaluation, recordMetric } from "./intelligence";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { isIsolatedPreview } from "@/lib/database-target";
 import {
   model,
   versionValid,
@@ -26,6 +27,14 @@ export async function internalAction(body: Record<string, unknown>) {
   if (action === "telemetry") return recordMetric(body);
   if (action === "evaluation") return recordEvaluation(body);
   if (action === "policy") return readPolicy();
+  if (action === "index-status") {
+    if (!versionValid(version) || body.model !== model) throw new Error("Invalid version");
+    const [state] = await prisma.$queryRaw<{ count: number; model: string | null }[]>`
+      SELECT count(d.id)::int AS count, max(v.model) AS model
+      FROM octalve_smart.versions v LEFT JOIN octalve_smart.documents d ON d.version=v.version
+      WHERE v.version=${version}`;
+    return { version, count: state.count, model: state.model, environment: isIsolatedPreview() ? "staging" : "production" };
+  }
   if (action === "search") {
     if (!versionValid(version) || body.model !== model)
       throw new Error("Invalid version");
@@ -59,11 +68,11 @@ export async function internalAction(body: Record<string, unknown>) {
           await tx.$executeRaw`INSERT INTO octalve_smart.versions(version,model) VALUES(${version},${model}) ON CONFLICT DO NOTHING`;
         if (inserted === 0) {
           const [existing] = await tx.$queryRaw<
-            { count: number }[]
-          >`SELECT count(*)::int AS count FROM octalve_smart.documents d
+            { count: number; total: number }[]
+          >`SELECT (SELECT count(*)::int FROM octalve_smart.documents WHERE version=${version}) AS total, count(*)::int AS count FROM octalve_smart.documents d
           JOIN jsonb_to_recordset(${JSON.stringify(records)}::jsonb) AS r(id text,embedding text) ON d.id=r.id AND d.embedding::text=(r.embedding::vector)::text
           WHERE d.version=${version}`;
-          if (existing.count !== records.length)
+          if (existing.count !== records.length || existing.total !== records.length)
             throw new Error("Version conflict");
           return;
         }

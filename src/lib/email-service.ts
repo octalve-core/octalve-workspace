@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { isIsolatedPreview } from "@/lib/database-target";
 
 export type EmailTemplateEventKey =
   | "PROJECT_REQUEST_RECEIVED"
@@ -271,6 +272,7 @@ export async function ensureDefaultEmailTemplates() {
 }
 
 export async function sendTemplateEmail(input: SendTemplateEmailInput): Promise<SendEmailResult> {
+  if (isIsolatedPreview()) return { sent: false, skipped: true, provider: "disabled", reason: "Outbound email is disabled in isolated preview" };
   const to = safeTrim(input.to, 180).toLowerCase();
 
   if (!isEmail(to)) {

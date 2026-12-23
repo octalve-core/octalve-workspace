@@ -103,8 +103,8 @@ export function sameOrigin(request: Request) {
   );
 }
 export function enabled() {
-  return (
-    process.env.SMART_WORKSPACE_ENABLED === "true" &&
-    !process.env.DATABASE_URL?.startsWith("file:")
-  );
+  const preview = process.env.VERCEL_ENV === "preview" || process.env.SMART_RELEASE_STAGE === "staging";
+  const databaseUrl = preview ? process.env.SMART_STAGING_DATABASE_URL : process.env.DATABASE_URL;
+  return process.env.SMART_WORKSPACE_ENABLED === "true" &&
+    !!databaseUrl && !databaseUrl.startsWith("file:");
 }
