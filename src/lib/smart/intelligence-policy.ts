@@ -139,6 +139,9 @@ export function parseEvaluation(v: Record<string, unknown>) {
     recall: rate(v.recall),
     mrr: rate(v.mrr),
     abstention: rate(v.abstention),
+    challengeCases: metricNumber(v.challengeCases, cases),
+    challengeRecall: rate(v.challengeRecall),
+    hybridCases: metricNumber(v.hybridCases, cases),
     datasetHash: v.datasetHash,
     locales,
   };

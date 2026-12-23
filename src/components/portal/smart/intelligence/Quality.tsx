@@ -107,7 +107,10 @@ export function Quality({ data }: { data: IntelligenceData }) {
                 {percent(e.recall, 1)} · {date(e.created_at)}
               </summary>
               <p className="mt-2 text-sm">
-                MRR {percent(e.mrr, 1)} · Abstention {percent(e.abstention, 1)}
+                MRR {percent(e.mrr, 1)} · Abstention {percent(e.abstention, 1)}{" "}
+                · challenge recall {percent(e.challenge_recall, 1)} (
+                {e.challenge_cases} cases) · hybrid results in {e.hybrid_cases}{" "}
+                cases
               </p>
               <p className="mt-1 break-all text-xs text-slate-500">
                 Dataset SHA256: {e.dataset_hash}

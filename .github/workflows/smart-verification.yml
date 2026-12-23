@@ -53,3 +53,18 @@ jobs:
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/smart-phase-06.sql
       - run: node --test tests/smart-db.integration.cjs
       - run: pnpm build
+      - name: Verify authenticated HTTP support journeys
+        env:
+          SMART_WORKSPACE_ENABLED: 'true'
+          SMART_WORKSPACE_SERVICE_TOKEN: disposable-ci-service-token-not-production
+          SMART_WORKSPACE_INDEX_TOKEN: disposable-ci-index-token-not-production
+          AUTH_REQUIRE_EMAIL_VERIFICATION: 'false'
+        run: |
+          pnpm start > /tmp/smart-workspace.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 40); do
+            if curl --silent --fail http://localhost:3003/login >/dev/null; then break; fi
+            sleep 1
+          done
+          node --test tests/smart-http.integration.cjs || { tail -80 /tmp/smart-workspace.log; exit 1; }

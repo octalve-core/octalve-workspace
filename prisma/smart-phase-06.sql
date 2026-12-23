@@ -33,6 +33,9 @@ CREATE TABLE IF NOT EXISTS octalve_smart.evaluation_runs (
   recall float8 NOT NULL CHECK(recall BETWEEN 0 AND 1),
   mrr float8 NOT NULL CHECK(mrr BETWEEN 0 AND 1),
   abstention float8 NOT NULL CHECK(abstention BETWEEN 0 AND 1),
+  challenge_cases integer NOT NULL CHECK(challenge_cases BETWEEN 0 AND cases),
+  challenge_recall float8 NOT NULL CHECK(challenge_recall BETWEEN 0 AND 1),
+  hybrid_cases integer NOT NULL CHECK(hybrid_cases BETWEEN 0 AND cases),
   dataset_hash text NOT NULL CHECK(dataset_hash ~ '^[a-f0-9]{64}$'),
   locales jsonb NOT NULL,
   created_at timestamptz(3) NOT NULL DEFAULT now()

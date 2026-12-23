@@ -30,7 +30,7 @@ export async function recordMetric(body: Record<string, unknown>) {
 }
 export async function recordEvaluation(body: Record<string, unknown>) {
   const e = parseEvaluation(body);
-  await prisma.$executeRaw`INSERT INTO octalve_smart.evaluation_runs(id,version,mode,cases,recall,mrr,abstention,dataset_hash,locales) VALUES(${e.id},${e.version},${e.mode},${e.cases},${e.recall},${e.mrr},${e.abstention},${e.datasetHash},${JSON.stringify(e.locales)}::jsonb) ON CONFLICT DO NOTHING`;
+  await prisma.$executeRaw`INSERT INTO octalve_smart.evaluation_runs(id,version,mode,cases,recall,mrr,abstention,challenge_cases,challenge_recall,hybrid_cases,dataset_hash,locales) VALUES(${e.id},${e.version},${e.mode},${e.cases},${e.recall},${e.mrr},${e.abstention},${e.challengeCases},${e.challengeRecall},${e.hybridCases},${e.datasetHash},${JSON.stringify(e.locales)}::jsonb) ON CONFLICT DO NOTHING`;
   return { ok: true };
 }
 export async function reviewPolicy(
@@ -87,7 +87,7 @@ export async function reviewPolicy(
     if (c.hybrid) {
       const [gate] = await tx.$queryRaw<
         { accepted: boolean }[]
-      >`SELECT EXISTS(SELECT 1 FROM octalve_smart.evaluation_runs WHERE version=${c.approvedVersion} AND mode='hybrid' AND cases>=200 AND recall>=0.85 AND mrr>=0.75 AND abstention>=0.9 AND jsonb_array_length(locales)>=3 AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(locales) l WHERE (l->>'count')::int<10 OR (l->>'recall')::float8<0.75)) AS accepted`;
+      >`SELECT EXISTS(SELECT 1 FROM octalve_smart.evaluation_runs WHERE version=${c.approvedVersion} AND mode='hybrid' AND cases>=200 AND challenge_cases>=20 AND challenge_recall>=0.75 AND hybrid_cases>=10 AND recall>=0.85 AND mrr>=0.75 AND abstention>=0.9 AND jsonb_array_length(locales)>=3 AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(locales) l WHERE (l->>'count')::int<10 OR (l->>'recall')::float8<0.75)) AS accepted`;
       if (!gate?.accepted)
         throw new Error(
           "Hybrid release requires a qualified 200-case multilingual benchmark",
@@ -155,7 +155,7 @@ export async function dashboard(days: number) {
     prisma.$queryRaw`SELECT category,status,count(*)::int AS count FROM octalve_smart.tickets GROUP BY category,status ORDER BY category,status`,
     prisma.$queryRaw`SELECT version,rating,count(*)::int AS count FROM octalve_smart.feedback WHERE created_at>=now()-make_interval(days=>${days}::int) AND rating<>'helpful' GROUP BY version,rating ORDER BY count DESC LIMIT 30`,
     prisma.$queryRaw`SELECT v.version,v.model,v.indexed_at,count(d.id)::int AS documents FROM octalve_smart.versions v LEFT JOIN octalve_smart.documents d ON d.version=v.version GROUP BY v.version ORDER BY v.indexed_at DESC LIMIT 100`,
-    prisma.$queryRaw`SELECT id,version,mode,cases,recall,mrr,abstention,dataset_hash,locales,created_at FROM octalve_smart.evaluation_runs ORDER BY created_at DESC LIMIT 30`,
+    prisma.$queryRaw`SELECT id,version,mode,cases,recall,mrr,abstention,challenge_cases,challenge_recall,hybrid_cases,dataset_hash,locales,created_at FROM octalve_smart.evaluation_runs ORDER BY created_at DESC LIMIT 30`,
     readPolicy(),
     prisma.$queryRaw`SELECT id,base_revision,config,prior_config,reason,status,created_at,reviewed_at FROM octalve_smart.policy_requests ORDER BY created_at DESC LIMIT 30`,
   ]);

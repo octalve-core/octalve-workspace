@@ -48,6 +48,9 @@ export type IntelligenceData = {
     recall: number;
     mrr: number;
     abstention: number;
+    challenge_cases: number;
+    challenge_recall: number;
+    hybrid_cases: number;
     dataset_hash: string;
     locales: {
       locale: string;
