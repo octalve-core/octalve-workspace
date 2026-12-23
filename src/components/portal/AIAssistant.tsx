@@ -140,7 +140,9 @@ function detectIntent(prompt: string): WorkspaceIntent {
     lower.includes("summarize") ||
     lower.includes("summary") ||
     lower.includes("overview") ||
-    lower.includes("status")
+    lower.includes("status") ||
+    lower.includes("progress") ||
+    lower.includes("track my project")
   ) {
     return "summary";
   }
@@ -213,12 +215,18 @@ export function AIAssistant() {
 
   const role = currentUser?.role;
   const visibleProjects = role === "CLIENT" ? clientProjects : state.projects;
-  const activeProject = selectedProject ?? visibleProjects[0];
+  const activeProject =
+    visibleProjects.find((p) => p.id === selectedProject?.id) ??
+    visibleProjects[0];
+  const pending = useRef(false);
+  const [loading, setLoading] = useState(false);
 
   const stats = useMemo(() => {
     const phases = visibleProjects.flatMap((project) => project.phases);
     const payments = visibleProjects.flatMap((project) => project.payments);
-    const deliverables = phases.flatMap((phase) => phase.deliverables);
+    const deliverables = phases.flatMap((phase) =>
+      phase.deliverables.filter((d) => role !== "CLIENT" || d.visibleToClient),
+    );
 
     return {
       projects: visibleProjects.length,
@@ -247,7 +255,7 @@ export function AIAssistant() {
         (deliverable) => deliverable.status === "DRAFT",
       ).length,
     };
-  }, [visibleProjects]);
+  }, [visibleProjects, role]);
 
   const suggestions = useMemo(() => {
     if (role === "SUPER_ADMIN") return adminSuggestions;
@@ -353,11 +361,13 @@ export function AIAssistant() {
           : pending.length
             ? "Next action: wait for admin confirmation or contact support if confirmation delays."
             : "Next action: no payment action is currently required."
-        : pending.length
-          ? "Next action: open Admin Payments and confirm or reject submitted payment confirmations."
-          : unpaid.length
-            ? "Next action: follow up with clients who still have unpaid records."
-            : "Next action: no urgent payment action is currently required.";
+        : role !== "SUPER_ADMIN"
+          ? "For payment confirmations, contact an authorized administrator."
+          : pending.length
+            ? "Next action: open Admin Payments and confirm or reject submitted payment confirmations."
+            : unpaid.length
+              ? "Next action: follow up with clients who still have unpaid records."
+              : "Next action: no urgent payment action is currently required.";
 
     return [
       `Payment summary`,
@@ -371,11 +381,13 @@ export function AIAssistant() {
   function deliverableSummary() {
     const rows = visibleProjects.flatMap((project) =>
       project.phases.flatMap((phase) =>
-        phase.deliverables.map((deliverable) => ({
-          project,
-          phase,
-          deliverable,
-        })),
+        phase.deliverables
+          .filter((d) => role !== "CLIENT" || d.visibleToClient)
+          .map((deliverable) => ({
+            project,
+            phase,
+            deliverable,
+          })),
       ),
     );
 
@@ -386,14 +398,18 @@ export function AIAssistant() {
     const ready = rows.filter(
       ({ deliverable }) => deliverable.status === "READY_FOR_REVIEW",
     );
-    const draft = rows.filter(({ deliverable }) => deliverable.status === "DRAFT");
+    const draft = rows.filter(
+      ({ deliverable }) => deliverable.status === "DRAFT",
+    );
     const approved = rows.filter(
       ({ deliverable }) => deliverable.status === "APPROVED",
     );
 
-    const samples = rows.slice(0, 4).map(({ project, phase, deliverable }, index) => {
-      return `${index + 1}. ${deliverable.name} — ${phase.title}, ${project.title} (${statusLabel(deliverable.status)})`;
-    });
+    const samples = rows
+      .slice(0, 4)
+      .map(({ project, phase, deliverable }, index) => {
+        return `${index + 1}. ${deliverable.name} — ${phase.title}, ${project.title} (${statusLabel(deliverable.status)})`;
+      });
 
     return [
       `Deliverable summary`,
@@ -439,7 +455,8 @@ export function AIAssistant() {
       );
       const hasPendingPayment = project.payments.some(
         (payment) =>
-          payment.status === "UNPAID" || payment.status === "PENDING_CONFIRMATION",
+          payment.status === "UNPAID" ||
+          payment.status === "PENDING_CONFIRMATION",
       );
       const hasAwaitingApproval = project.phases.some(
         (phase) => phase.status === "AWAITING_APPROVAL",
@@ -532,19 +549,75 @@ export function AIAssistant() {
     ].join("\n");
   }
 
-  function send(text?: string) {
-    const prompt = (text ?? input).trim();
-
-    if (!prompt) return;
-
+  async function send(text?: string) {
+    const prompt = (text ?? input).trim().slice(0, 3000);
+    if (!prompt || pending.current) return;
+    pending.current = true;
+    setLoading(true);
     setMessages((previous) => [
       ...previous.slice(-7),
       { from: "me", text: prompt },
-      { from: "ai", text: getContextualReply(prompt) },
     ]);
-
     setInput("");
     setOpen(true);
+    let answer: string;
+    try {
+      if (detectIntent(prompt) === "summary") {
+        // Status is read from the authenticated server, not from an LLM or cached browser project.
+        const response = await fetch(
+          "/api/smart/projects" +
+            (activeProject && /\b(my|selected|this) project\b/i.test(prompt)
+              ? "?id=" + encodeURIComponent(activeProject.id)
+              : ""),
+          { cache: "no-store", signal: AbortSignal.timeout(10000) },
+        );
+        if (!response.ok) throw new Error("Status unavailable");
+        const data = (await response.json()) as {
+          projects: {
+            title: string;
+            code: string;
+            status: string;
+            approved: number;
+            total: number;
+            awaiting: number;
+            focus: string | null;
+            targetDate: string | null;
+          }[];
+          truncated: boolean;
+        };
+        answer = data.projects.length
+          ? data.projects
+              .map((p) =>
+                [
+                  p.title + " (" + p.code + ")",
+                  "Status: " + p.status.toLowerCase().replaceAll("_", " "),
+                  "Approved phases: " + p.approved + "/" + p.total,
+                  p.awaiting
+                    ? p.awaiting + " awaiting approval."
+                    : "No phase awaiting approval.",
+                  p.focus ? "Current focus: " + p.focus : "",
+                  p.targetDate ? "Target date: " + safeDate(p.targetDate) : "",
+                ]
+                  .filter(Boolean)
+                  .join("\n"),
+              )
+              .join("\n\n") +
+            (data.truncated
+              ? "\nMore projects are available on the Projects page."
+              : "")
+          : "No active projects are available to your account.";
+      } else answer = getContextualReply(prompt);
+    } catch {
+      answer =
+        "I could not verify your current project status. Please refresh or open Projects or Support.";
+    } finally {
+      pending.current = false;
+      setLoading(false);
+    }
+    setMessages((previous) => [
+      ...previous.slice(-8),
+      { from: "ai", text: answer },
+    ]);
   }
 
   return (
@@ -563,7 +636,9 @@ export function AIAssistant() {
               <button
                 type="button"
                 onClick={() => setExpanded((value) => !value)}
-                aria-label={expanded ? "Collapse assistant" : "Expand assistant"}
+                aria-label={
+                  expanded ? "Collapse assistant" : "Expand assistant"
+                }
               >
                 {expanded ? <ChevronDown size={17} /> : <Maximize2 size={17} />}
               </button>
@@ -607,7 +682,8 @@ export function AIAssistant() {
                 <button
                   key={item}
                   type="button"
-                  onClick={() => send(item)}
+                  onClick={() => void send(item)}
+                  disabled={loading}
                   className="badge badge-blue"
                 >
                   <Sparkles size={13} />
@@ -617,19 +693,22 @@ export function AIAssistant() {
             </div>
 
             <div className="ai-thread">
+              {loading && <p role="status">Checking Workspace…</p>}
               {messages.map((message, index) => (
                 <div
                   key={`${message.from}-${index}`}
                   className={`ai-message ${message.from === "me" ? "mine" : ""}`}
                 >
                   <div>
-                    {message.text.split("\n").map((line, lineIndex) =>
-                      line ? (
-                        <p key={lineIndex}>{line}</p>
-                      ) : (
-                        <br key={lineIndex} />
-                      ),
-                    )}
+                    {message.text
+                      .split("\n")
+                      .map((line, lineIndex) =>
+                        line ? (
+                          <p key={lineIndex}>{line}</p>
+                        ) : (
+                          <br key={lineIndex} />
+                        ),
+                      )}
                   </div>
                 </div>
               ))}
@@ -640,7 +719,7 @@ export function AIAssistant() {
             className="ai-input"
             onSubmit={(event) => {
               event.preventDefault();
-              send();
+              void send();
             }}
           >
             <Input
@@ -648,7 +727,7 @@ export function AIAssistant() {
               onChange={(event) => setInput(event.target.value)}
               placeholder="Ask about projects, payments, approvals..."
             />
-            <Button type="submit" disabled={!input.trim()}>
+            <Button type="submit" disabled={!input.trim() || loading}>
               <Send size={16} />
             </Button>
           </form>

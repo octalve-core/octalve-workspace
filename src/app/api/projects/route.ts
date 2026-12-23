@@ -80,7 +80,7 @@ export async function GET() {
     orderBy: { createdAt: "desc" },
   });
 
-  return NextResponse.json(role==="CLIENT"?projects.map(p=>({...p,internalNotes:null,deactivationReason:null})):projects);
+  return NextResponse.json(role==="CLIENT"?projects.map(p=>({...p,internalNotes:null,deactivationReason:null,phases:p.phases.map(phase=>({...phase,deliverables:phase.deliverables.filter(d=>d.visibleToClient)}))})):projects);
 }
 
 /**
