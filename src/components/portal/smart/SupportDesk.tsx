@@ -333,7 +333,7 @@ export function SupportDesk({ role }: { role: Role }) {
                 try {
                   const page = await get<List>(
                     "/api/smart/support?cursor=" +
-                      encodeURIComponent(data.next),
+                      encodeURIComponent(data.next ?? ""),
                   );
                   setData({
                     ...data,
