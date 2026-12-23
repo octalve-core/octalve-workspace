@@ -1,0 +1,92 @@
+import { randomBytes } from "node:crypto";
+import { prisma } from "@/lib/prisma";
+import {
+  model,
+  versionValid,
+  idValid,
+  vectorText,
+  hash,
+  category,
+  ratings,
+} from "./policy";
+
+export async function quota(action: string, limit: number) {
+  const bucket = Math.floor(Date.now() / 60000);
+  if (bucket % 60 === 0)
+    await prisma.$executeRaw`DELETE FROM octalve_smart.rate_limits WHERE bucket < ${bucket - 1440}`;
+  const rows = await prisma.$queryRaw<{ count: number }[]>`
+    INSERT INTO octalve_smart.rate_limits(action,bucket,count) VALUES (${action},${bucket},1)
+    ON CONFLICT(action,bucket) DO UPDATE SET count=octalve_smart.rate_limits.count+1
+    WHERE octalve_smart.rate_limits.count<${limit} RETURNING count`;
+  return rows.length > 0;
+}
+export async function internalAction(body: Record<string, unknown>) {
+  const { action, version } = body;
+  if (action === "search") {
+    if (!versionValid(version) || body.model !== model)
+      throw new Error("Invalid version");
+    const vector = vectorText(body.vector);
+    const hits = await prisma.$queryRaw<{ id: string; score: number }[]>`
+      SELECT d.id, (1-(d.embedding <=> ${vector}::vector))::float8 AS score
+      FROM octalve_smart.documents d JOIN octalve_smart.versions v ON v.version=d.version
+      WHERE d.version=${version} AND v.model=${model} ORDER BY d.embedding <=> ${vector}::vector LIMIT 8`;
+    return { version, hits };
+  }
+  if (action === "index") {
+    if (
+      !versionValid(version) ||
+      body.model !== model ||
+      !Array.isArray(body.documents) ||
+      body.documents.length < 1 ||
+      body.documents.length > 250
+    )
+      throw new Error("Invalid index");
+    const seen = new Set<string>();
+    const records = body.documents.map((d) => {
+      if (!d || !idValid(d.id) || seen.has(d.id))
+        throw new Error("Invalid document");
+      seen.add(d.id);
+      return { id: d.id, embedding: vectorText(d.embedding) };
+    });
+    await prisma.$transaction(
+      async (tx) => {
+        // An immutable version is activated atomically; repeated imports cannot alter a released version.
+        const inserted =
+          await tx.$executeRaw`INSERT INTO octalve_smart.versions(version,model) VALUES(${version},${model}) ON CONFLICT DO NOTHING`;
+        if (inserted === 0) {
+          const [existing] = await tx.$queryRaw<
+            { count: number }[]
+          >`SELECT count(*)::int AS count FROM octalve_smart.documents WHERE version=${version}`;
+          if (existing.count !== records.length)
+            throw new Error("Version conflict");
+          return;
+        }
+        await tx.$executeRaw`INSERT INTO octalve_smart.documents(version,id,embedding)
+        SELECT ${version},r.id,r.embedding::vector FROM jsonb_to_recordset(${JSON.stringify(records)}::jsonb) AS r(id text,embedding text)`;
+      },
+      { timeout: 30000 },
+    );
+    return { version, count: records.length };
+  }
+  if (action === "handoff") {
+    const c = category(body.category);
+    if (!(await quota("handoff", 30))) throw new Error("Rate limit");
+    const code = randomBytes(24).toString("base64url");
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`DELETE FROM octalve_smart.handoffs WHERE expires_at<=now()`;
+      await tx.$executeRaw`INSERT INTO octalve_smart.handoffs(token_hash,category,expires_at) VALUES(${hash(code)},${c},now()+interval '15 minutes')`;
+    });
+    return { code };
+  }
+  if (action === "feedback") {
+    if (
+      !idValid(body.id) ||
+      !versionValid(version) ||
+      !ratings.some((r) => r === body.rating)
+    )
+      throw new Error("Invalid feedback");
+    await prisma.$executeRaw`INSERT INTO octalve_smart.feedback(id,version,rating) VALUES(${body.id},${version},${String(body.rating)}) ON CONFLICT DO NOTHING`;
+    return { ok: true };
+  }
+  throw new Error("Invalid action");
+}

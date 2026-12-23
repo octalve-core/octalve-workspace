@@ -64,6 +64,8 @@ export async function GET() {
       break;
     case "SUPER_ADMIN":
       break;
+    default:
+      return errorResponse("Forbidden",403);
   }
 
   if (role !== "SUPER_ADMIN") {
@@ -78,7 +80,7 @@ export async function GET() {
     orderBy: { createdAt: "desc" },
   });
 
-  return NextResponse.json(projects);
+  return NextResponse.json(role==="CLIENT"?projects.map(p=>({...p,internalNotes:null,deactivationReason:null})):projects);
 }
 
 /**

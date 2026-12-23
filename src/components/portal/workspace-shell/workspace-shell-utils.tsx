@@ -58,6 +58,7 @@ export function navForRole(
       { label: "Projects", shortLabel: "Projects", href: "/staff/projects", icon: navIcon(BriefcaseBusiness) },
       { label: "Phases", shortLabel: "Phases", href: "/staff/phases", icon: navIcon(Layers3) },
       { label: "Messages", shortLabel: "Chats", href: "/staff/messages", icon: navIcon(MessageSquareText) },
+      { label: "Support", shortLabel: "Support", href: "/staff/support", icon: navIcon(MessagesSquare) },
       { label: "Workload", shortLabel: "Work", href: "/staff/workload", icon: navIcon(ListChecks) },
       { label: "Settings", shortLabel: "Settings", href: "/staff/settings", icon: navIcon(Settings2) },
     ];
@@ -74,6 +75,8 @@ export function navForRole(
     { label: "Wallet", shortLabel: "Wallet", href: "/admin/wallet", icon: navIcon(WalletCards) },
     { label: "Analytics", shortLabel: "Data", href: "/admin/analytics", icon: navIcon(BarChart3) },
     { label: "Reviews", shortLabel: "Reviews", href: "/admin/reviews", icon: navIcon(Star) },
+    { label: "Support", shortLabel: "Support", href: "/admin/support", icon: navIcon(MessagesSquare) },
+    { label: "AI Learning", shortLabel: "Learning", href: "/admin/learning", icon: navIcon(FileText) },
     { label: "Audit", shortLabel: "Audit", href: "/admin/audit", icon: navIcon(FileText) },
     { label: "Settings", shortLabel: "Settings", href: "/admin/settings", icon: navIcon(Settings2) },
   ];

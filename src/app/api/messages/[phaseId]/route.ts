@@ -1,3 +1,4 @@
+import { boundedJson, sameOrigin } from "@/lib/smart/policy";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionOrThrow, errorResponse } from "@/lib/api-helpers";
@@ -10,10 +11,11 @@ type Params = { params: Promise<{ phaseId: string }> };
 async function checkAccess(phaseId: string, userId: string, role: string) {
   const phase = await prisma.projectPhase.findUnique({
     where: { id: phaseId },
-    include: { project: { select: { clientId: true, projectManagerId: true } } },
+    include: { project: { select: { clientId: true, projectManagerId: true, deactivatedAt: true, status:true } } },
   });
   if (!phase) return { phase: null, allowed: false };
   if (role === "SUPER_ADMIN") return { phase, allowed: true };
+  if(phase.project.deactivatedAt || phase.project.status==="DEACTIVATED") return {phase,allowed:false};
   if (role === "CLIENT" && phase.project.clientId === userId) return { phase, allowed: true };
   if (role === "STAFF" && phase.assignedStaffId === userId) return { phase, allowed: true };
   if (
@@ -56,9 +58,10 @@ export async function POST(request: Request, { params }: Params) {
   const { phase, allowed } = await checkAccess(phaseId, result.user.id, result.role);
   if (!allowed || !phase) return errorResponse("Forbidden", 403);
 
-  const body = await request.json();
-  const { message } = body;
-  if (!message?.trim()) return errorResponse("Message is required", 400);
+  if(!sameOrigin(request)) return errorResponse("Forbidden",403);
+  let body;try{body=await boundedJson(request);}catch{return errorResponse("Invalid request",400);}
+  const message=body?.message;
+  if (typeof message!=="string" || !message.trim() || message.trim().length>4000) return errorResponse("Message must contain 1–4000 characters", 400);
 
   const msg = await prisma.phaseMessage.create({
     data: {

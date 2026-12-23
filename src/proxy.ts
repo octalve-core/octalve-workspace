@@ -8,7 +8,7 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Allow public routes through
-  if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
+  if (pathname === "/api/smart/internal" || PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
     // // If already logged in and hitting login/signup, redirect away
     // if (sessionCookie && (pathname === "/login" || pathname === "/signup")) {
     //   return NextResponse.redirect(new URL("/", request.url));
@@ -22,6 +22,7 @@ export async function proxy(request: NextRequest) {
 
   // Protected routes — redirect to login if no session cookie
   if (!sessionCookie) {
+    if (pathname.startsWith("/api/smart/")) return NextResponse.json({error:"Unauthorized"},{status:401});
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
