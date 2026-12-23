@@ -171,6 +171,14 @@ test("real PostgreSQL: one-time handoff, visibility, assignment, scoped status, 
       action: "index", version, model: "text-embedding-3-small",
       documents: [{ id: "synthetic-doc-a", embedding: v }],
     }));
+    await assert.rejects(internalAction({
+      action: "index", version, model: "gemini-embedding-001",
+      documents: [{ id: "synthetic-doc-a", embedding: v }, { id: "synthetic-doc-b", embedding: other }],
+    }));
+    const { hits: wrongModelHits } = await internalAction({
+      action: "search", version, model: "gemini-embedding-001", vector: v,
+    });
+    assert.equal(wrongModelHits.length, 0);
     const { hits } = await internalAction({
       action: "search",
       version,

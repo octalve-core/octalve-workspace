@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { isIsolatedPreview } from "@/lib/database-target";
 import {
-  model,
+  modelValid,
   versionValid,
   idValid,
   vectorText,
@@ -23,12 +23,12 @@ export async function quota(action: string, limit: number) {
   return rows.length > 0;
 }
 export async function internalAction(body: Record<string, unknown>) {
-  const { action, version } = body;
+  const { action, version, model } = body;
   if (action === "telemetry") return recordMetric(body);
   if (action === "evaluation") return recordEvaluation(body);
   if (action === "policy") return readPolicy();
   if (action === "index-status") {
-    if (!versionValid(version) || body.model !== model) throw new Error("Invalid version");
+    if (!versionValid(version) || !modelValid(model)) throw new Error("Invalid version");
     const [state] = await prisma.$queryRaw<{ count: number; model: string | null }[]>`
       SELECT count(d.id)::int AS count, max(v.model) AS model
       FROM octalve_smart.versions v LEFT JOIN octalve_smart.documents d ON d.version=v.version
@@ -36,7 +36,7 @@ export async function internalAction(body: Record<string, unknown>) {
     return { version, count: state.count, model: state.model, environment: isIsolatedPreview() ? "staging" : "production" };
   }
   if (action === "search") {
-    if (!versionValid(version) || body.model !== model)
+    if (!versionValid(version) || !modelValid(model))
       throw new Error("Invalid version");
     const vector = vectorText(body.vector);
     const hits = await prisma.$queryRaw<{ id: string; score: number }[]>`
@@ -48,7 +48,7 @@ export async function internalAction(body: Record<string, unknown>) {
   if (action === "index") {
     if (
       !versionValid(version) ||
-      body.model !== model ||
+      !modelValid(model) ||
       !Array.isArray(body.documents) ||
       body.documents.length < 1 ||
       body.documents.length > 250
@@ -72,7 +72,8 @@ export async function internalAction(body: Record<string, unknown>) {
           >`SELECT (SELECT count(*)::int FROM octalve_smart.documents WHERE version=${version}) AS total, count(*)::int AS count FROM octalve_smart.documents d
           JOIN jsonb_to_recordset(${JSON.stringify(records)}::jsonb) AS r(id text,embedding text) ON d.id=r.id AND d.embedding::text=(r.embedding::vector)::text
           WHERE d.version=${version}`;
-          if (existing.count !== records.length || existing.total !== records.length)
+          const [existingVersion] = await tx.$queryRaw<{ model: string }[]>`SELECT model FROM octalve_smart.versions WHERE version=${version}`;
+          if (existingVersion?.model !== model || existing.count !== records.length || existing.total !== records.length)
             throw new Error("Version conflict");
           return;
         }
