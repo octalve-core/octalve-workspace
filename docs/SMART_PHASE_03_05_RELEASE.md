@@ -17,3 +17,14 @@ This is an additive opt-in release. No production database changes or secrets ar
 Run an approved recurring maintenance job: delete expired handoffs and rate buckets older than 24 hours, and enforce a reviewed feedback/ticket retention policy. Verify sender identity, account deletion and export requirements. The public support service has a coarse global rate limit; add per-visitor edge abuse throttling before enabling it publicly (portable reverse proxy or gateway). PostgreSQL exact vector search is appropriate for a small public catalogue; benchmark before adding approximate indexes. No Vercel Blob, hosting-bound persistence, or GPU service. In-app notifications are best effort; durable outbox and realtime delivery are later improvements. The existing Workspace assistant now requests fresh authorized project summaries from a read-only, role-scoped server endpoint. Other assistant intents remain local/heuristic; the new Support Desk shows only owned project status. No automated payments, refunds, project changes, role changes or customer-data training. Full conversation history, project-linked tickets, structured issue clustering and release automation remain later improvements. 
  
 Reference: Better Auth additional fields and admin plugin, OWASP API object-level authorization, pgvector exact search, OpenAI embeddings documentation.
+
+## Independent CI gate
+
+`.github/workflows/smart-verification.yml` runs full TypeScript and Next build,
+unit tests and a real database integration test against an ephemeral local
+pgvector service (not Neon, production or Vercel). It exercises actual support
+and retrieval service functions: concurrent redemption, unrelated accounts,
+assigned/unassigned staff, internal notes, idempotent replies, reopening,
+vector ranking, stale-version isolation and duplicate feedback. The integration
+test refuses to run unless explicitly marked disposable and the database
+URL names the local `smart_ci` database.
