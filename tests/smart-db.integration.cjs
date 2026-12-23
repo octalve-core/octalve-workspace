@@ -162,6 +162,15 @@ test("real PostgreSQL: one-time handoff, visibility, assignment, scoped status, 
         { id: "synthetic-doc-b", embedding: other },
       ],
     });
+    const inventory = await internalAction({
+      action: "index-status", version, model: "text-embedding-3-small",
+    });
+    assert.equal(inventory.count, 2);
+    assert.equal(inventory.model, "text-embedding-3-small");
+    await assert.rejects(internalAction({
+      action: "index", version, model: "text-embedding-3-small",
+      documents: [{ id: "synthetic-doc-a", embedding: v }],
+    }));
     const { hits } = await internalAction({
       action: "search",
       version,

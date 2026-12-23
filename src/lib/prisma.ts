@@ -1,10 +1,11 @@
 import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
+import { resolveDatabaseUrl } from "./database-target";
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 function createPrismaClient(): PrismaClient {
-  const databaseUrl = process.env.DATABASE_URL ?? "";
+  const databaseUrl = resolveDatabaseUrl();
   const isSQLite = databaseUrl.startsWith("file:");
 
   const logConfig =

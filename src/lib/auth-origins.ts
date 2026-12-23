@@ -4,6 +4,9 @@ type AuthEnvironment = {
   BETTER_AUTH_URL?: string;
   BETTER_AUTH_TRUSTED_ORIGINS?: string;
   VERCEL_URL?: string;
+  VERCEL_ENV?: string;
+  SMART_RELEASE_STAGE?: string;
+  SMART_STAGING_ORIGIN?: string;
 };
 
 function exactOrigin(value: string): string {
@@ -20,6 +23,19 @@ function exactOrigin(value: string): string {
 
 /** Stable public auth origin; preview hosts are opt-in and never wildcarded. */
 export function resolveWorkspaceAuthOrigins(env: AuthEnvironment) {
+  if (env.VERCEL_ENV === "preview" || env.SMART_RELEASE_STAGE === "staging") {
+    const deployment = env.VERCEL_URL?.trim();
+    const configured = env.SMART_STAGING_ORIGIN?.trim();
+    if (!configured && !deployment) throw new Error("Isolated preview origin is required");
+    const baseURL = exactOrigin(configured || `https://${deployment}`);
+    const origins = Array.from(new Set([
+      baseURL, ...(deployment ? [exactOrigin(`https://${deployment}`)] : []),
+    ]));
+    if (origins.some((origin) => [WORKSPACE_ORIGIN, "https://octalve-workspace.vercel.app",
+        "https://octalve-suite-portal.vercel.app"].includes(origin)))
+      throw new Error("Preview auth cannot use the production origin");
+    return { baseURL, trustedOrigins: origins };
+  }
   const baseURL = exactOrigin(env.BETTER_AUTH_URL?.trim() || WORKSPACE_ORIGIN);
   const configured = (env.BETTER_AUTH_TRUSTED_ORIGINS ?? "")
     .split(",").map((origin) => origin.trim()).filter(Boolean).map(exactOrigin);

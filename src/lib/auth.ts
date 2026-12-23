@@ -13,15 +13,19 @@ import {
 
 
 import { resolveWorkspaceAuthOrigins } from "@/lib/auth-origins";
+import { isIsolatedPreview, previewAuthSecret, resolveDatabaseUrl } from "@/lib/database-target";
 
 const { baseURL, trustedOrigins } = resolveWorkspaceAuthOrigins({
   BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
   BETTER_AUTH_TRUSTED_ORIGINS: process.env.BETTER_AUTH_TRUSTED_ORIGINS,
   VERCEL_URL: process.env.VERCEL_URL,
+  VERCEL_ENV: process.env.VERCEL_ENV,
+  SMART_RELEASE_STAGE: process.env.SMART_RELEASE_STAGE,
+  SMART_STAGING_ORIGIN: process.env.SMART_STAGING_ORIGIN,
 });
 
 const hasGoogleOAuth =
-  Boolean(process.env.GOOGLE_CLIENT_ID) &&
+  !isIsolatedPreview() && Boolean(process.env.GOOGLE_CLIENT_ID) &&
   Boolean(process.env.GOOGLE_CLIENT_SECRET);
 
 async function sendVerificationEmail({
@@ -38,8 +42,9 @@ async function sendVerificationEmail({
 export const auth = betterAuth({
   baseURL,
   trustedOrigins,
+  ...(isIsolatedPreview() ? { secret: previewAuthSecret() } : {}),
   database: prismaAdapter(prisma, {
-    provider: (process.env.DATABASE_URL ?? "").startsWith("file:")
+    provider: resolveDatabaseUrl().startsWith("file:")
       ? "sqlite"
       : "postgresql",
   }),
