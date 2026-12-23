@@ -37,17 +37,8 @@ async function sendVerificationEmail({
   user: { email: string };
   url: string;
 }) {
-  if (process.env.NODE_ENV !== "production") {
-    console.info(`[dev-email] Verification link for ${user.email}: ${url}`);
-    return;
-  }
-
-  /**
-   * Production email transport should be connected here.
-   * Recommended options: Resend, Postmark, SendGrid, SMTP/Nodemailer.
-   *
-   * Until then, do not log verification URLs in production.
-   */
+  const result = await sendAuthVerificationEmail({to:user.email, verificationUrl:url});
+  if (!result.sent) throw new Error("Verification email transport is unavailable");
 }
 
 export const auth = betterAuth({
@@ -78,7 +69,7 @@ export const auth = betterAuth({
   },
   user: {
     additionalFields: {
-      role: { type: "string", required: false, defaultValue: "CLIENT" },
+      role: { type: "string", required: false, defaultValue: "CLIENT", input: false },
       phone: { type: "string", required: false },
       company: { type: "string", required: false },
       specialty: { type: "string", required: false },
@@ -87,7 +78,7 @@ export const auth = betterAuth({
   plugins: [
     admin({
       defaultRole: "CLIENT",
-      adminRoles: ["SUPER_ADMIN", "PROJECT_MANAGER"],
+      adminRoles: ["SUPER_ADMIN"],
       ac,
       roles: {
         CLIENT: clientRole,

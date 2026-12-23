@@ -7,7 +7,7 @@ import { defaultStatements, adminAc } from "better-auth/plugins/admin/access";
  * Roles:
  *  CLIENT          – can create projects, view own data, mark payments, approve phases
  *  STAFF           – can view projects, deliver on phases
- *  PROJECT_MANAGER – can manage projects and phases, plus admin-level user ops
+ *  PROJECT_MANAGER – can manage projects and phases, without global user administration
  *  SUPER_ADMIN     – full access to everything
  */
 
@@ -36,7 +36,6 @@ export const staffRole = ac.newRole({
 export const projectManagerRole = ac.newRole({
   project: ["view", "manage"],
   phase: ["view", "assign", "deliver", "request-changes"],
-  ...adminAc.statements,
 });
 
 export const superAdminRole = ac.newRole({

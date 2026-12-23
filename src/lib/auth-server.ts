@@ -1,3 +1,4 @@
+import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -26,8 +27,7 @@ export async function requireSession() {
  */
 export async function requireRole(...roles: Role[]) {
   const session = await requireSession();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const userRole = ((session.user as any).role ?? "CLIENT") as Role;
-  if (!roles.includes(userRole)) redirect("/login");
-  return session;
+  const user = await prisma.user.findUnique({where:{id:session.user.id},select:{role:true,banned:true,deactivatedAt:true}});
+  if (!user || user.banned || user.deactivatedAt || !roles.includes(user.role as Role)) redirect("/login");
+  return {...session,user:{...session.user,role:user.role as Role}};
 }

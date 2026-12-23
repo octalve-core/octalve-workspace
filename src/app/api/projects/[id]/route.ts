@@ -43,7 +43,8 @@ export async function GET(_request: Request, { params }: Params) {
     return errorResponse("Forbidden", 403);
   }
 
-  return NextResponse.json(project);
+  if(!isAdmin && (project.deactivatedAt || project.status==="DEACTIVATED")) return errorResponse("Project not found",404);
+  return NextResponse.json(role==="CLIENT"?{...project,internalNotes:null,deactivationReason:null,phases:project.phases.map(phase=>({...phase,deliverables:phase.deliverables.filter(d=>d.visibleToClient)}))}:project);
 }
 
 /**

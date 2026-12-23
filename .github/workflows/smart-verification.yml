@@ -1,0 +1,70 @@
+name: Smart verification (isolated PostgreSQL)
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'prisma/**'
+      - 'tests/smart-*'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/smart-verification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: smart_ci
+          POSTGRES_PASSWORD: disposable_ci_only
+          POSTGRES_DB: smart_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U smart_ci -d smart_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://smart_ci:disposable_ci_only@127.0.0.1:5432/smart_ci
+      SMART_TEST_DISPOSABLE_DB: '1'
+      SMART_WORKSPACE_ENABLED: 'false'
+      BETTER_AUTH_URL: http://localhost:3003
+      BETTER_AUTH_SECRET: disposable-ci-only-not-a-production-secret
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prisma generate
+      - run: pnpm exec tsc --noEmit
+      - run: node --test tests/smart-policy.test.mjs
+      # This URL is the disposable service container above, not a deployed database.
+      - run: pnpm exec prisma db push
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/smart-phase-03-05.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/smart-phase-06.sql
+      - run: node --test tests/smart-db.integration.cjs
+      - run: pnpm build
+      - name: Verify authenticated HTTP support journeys
+        env:
+          SMART_WORKSPACE_ENABLED: 'true'
+          SMART_WORKSPACE_SERVICE_TOKEN: disposable-ci-service-token-not-production
+          SMART_WORKSPACE_INDEX_TOKEN: disposable-ci-index-token-not-production
+          AUTH_REQUIRE_EMAIL_VERIFICATION: 'false'
+        run: |
+          pnpm start > /tmp/smart-workspace.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 40); do
+            if curl --silent --fail http://localhost:3003/login >/dev/null; then break; fi
+            sleep 1
+          done
+          node --test tests/smart-http.integration.cjs || { tail -80 /tmp/smart-workspace.log; exit 1; }

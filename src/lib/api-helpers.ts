@@ -33,6 +33,7 @@ export async function getSessionOrThrow(): Promise<AuthResult> {
       id: true,
       role: true,
       banned: true,
+      deactivatedAt: true,
     },
   });
 
@@ -40,11 +41,11 @@ export async function getSessionOrThrow(): Promise<AuthResult> {
     return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
   }
 
-  if (dbUser.banned) {
+  if (dbUser.banned || dbUser.deactivatedAt) {
     return { error: NextResponse.json({ error: "Account access is disabled" }, { status: 403 }) };
   }
 
-  const role = (dbUser.role ?? session.user.role ?? "CLIENT") as Role;
+  const role = dbUser.role as Role;
   return { session, user: session.user, role };
 }
 
