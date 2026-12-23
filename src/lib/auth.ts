@@ -12,19 +12,13 @@ import {
 } from "@/lib/permissions";
 
 
-const OCTALVE_AUTH_BASE_URL =
-  process.env.BETTER_AUTH_URL || "https://workspace.octalve.com";
+import { resolveWorkspaceAuthOrigins } from "@/lib/auth-origins";
 
-const OCTALVE_AUTH_TRUSTED_ORIGINS = Array.from(
-  new Set(
-    [
-      OCTALVE_AUTH_BASE_URL,
-      "https://workspace.octalve.com",
-      "https://octalve-suite-portal.vercel.app",
-      process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "",
-    ].filter(Boolean),
-  ),
-);
+const { baseURL, trustedOrigins } = resolveWorkspaceAuthOrigins({
+  BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
+  BETTER_AUTH_TRUSTED_ORIGINS: process.env.BETTER_AUTH_TRUSTED_ORIGINS,
+  VERCEL_URL: process.env.VERCEL_URL,
+});
 
 const hasGoogleOAuth =
   Boolean(process.env.GOOGLE_CLIENT_ID) &&
@@ -42,8 +36,8 @@ async function sendVerificationEmail({
 }
 
 export const auth = betterAuth({
-  baseURL: OCTALVE_AUTH_BASE_URL,
-  trustedOrigins: OCTALVE_AUTH_TRUSTED_ORIGINS,
+  baseURL,
+  trustedOrigins,
   database: prismaAdapter(prisma, {
     provider: (process.env.DATABASE_URL ?? "").startsWith("file:")
       ? "sqlite"

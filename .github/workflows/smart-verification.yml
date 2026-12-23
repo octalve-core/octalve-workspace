@@ -46,7 +46,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec prisma generate
       - run: pnpm exec tsc --noEmit
-      - run: node --test tests/smart-policy.test.mjs
+      - run: node --test tests/smart-policy.test.mjs tests/smart-auth-origins.test.mjs
       # This URL is the disposable service container above, not a deployed database.
       - run: pnpm exec prisma db push
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/smart-phase-03-05.sql
