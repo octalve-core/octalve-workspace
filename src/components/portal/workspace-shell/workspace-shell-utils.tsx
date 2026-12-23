@@ -76,6 +76,7 @@ export function navForRole(
     { label: "Analytics", shortLabel: "Data", href: "/admin/analytics", icon: navIcon(BarChart3) },
     { label: "Reviews", shortLabel: "Reviews", href: "/admin/reviews", icon: navIcon(Star) },
     { label: "Support", shortLabel: "Support", href: "/admin/support", icon: navIcon(MessagesSquare) },
+    { label: "Smart Intelligence", shortLabel: "Smart", href: "/admin/intelligence", icon: navIcon(BarChart3) },
     { label: "AI Learning", shortLabel: "Learning", href: "/admin/learning", icon: navIcon(FileText) },
     { label: "Audit", shortLabel: "Audit", href: "/admin/audit", icon: navIcon(FileText) },
     { label: "Settings", shortLabel: "Settings", href: "/admin/settings", icon: navIcon(Settings2) },

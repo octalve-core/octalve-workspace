@@ -28,3 +28,8 @@ assigned/unassigned staff, internal notes, idempotent replies, reopening,
 vector ranking, stale-version isolation and duplicate feedback. The integration
 test refuses to run unless explicitly marked disposable and the database
 URL names the local `smart_ci` database.
+
+Phase 06 migration: apply `prisma/smart-phase-06.sql` after the phase 03–05 SQL.
+Do not enable new flags until both scripts and the full preview pass. The
+Intelligence Centre uses server-side aggregate records only, no question text,
+assistant outputs, account IDs, IPs or credentials in telemetry.

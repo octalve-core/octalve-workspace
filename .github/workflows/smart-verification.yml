@@ -50,5 +50,6 @@ jobs:
       # This URL is the disposable service container above, not a deployed database.
       - run: pnpm exec prisma db push
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/smart-phase-03-05.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/smart-phase-06.sql
       - run: node --test tests/smart-db.integration.cjs
       - run: pnpm build

@@ -15,7 +15,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   try {
     const body = await boundedJson(request, index ? 6000000 : 32000);
-    if (!body || (body.action === "index") !== index)
+    if (!body || ["index", "evaluation"].includes(body.action) !== index)
       return Response.json({ error: "Forbidden" }, { status: 403 });
     if (!index && !(await quota("service", 180)))
       return Response.json({ error: "Temporarily busy" }, { status: 429 });
