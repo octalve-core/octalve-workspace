@@ -14,7 +14,11 @@ import {
 
 import { resolveWorkspaceAuthOrigins } from "@/lib/auth-origins";
 
-const { baseURL, trustedOrigins } = resolveWorkspaceAuthOrigins(process.env);
+const { baseURL, trustedOrigins } = resolveWorkspaceAuthOrigins({
+  BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
+  BETTER_AUTH_TRUSTED_ORIGINS: process.env.BETTER_AUTH_TRUSTED_ORIGINS,
+  VERCEL_URL: process.env.VERCEL_URL,
+});
 
 const hasGoogleOAuth =
   Boolean(process.env.GOOGLE_CLIENT_ID) &&
