@@ -1,6 +1,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 export const dimensions = 768;
-export const model = "text-embedding-3-small";
+export const embeddingModels = ["text-embedding-3-small", "gemini-embedding-001"] as const;
+export const modelValid = (v: unknown): v is typeof embeddingModels[number] =>
+  embeddingModels.some(model => model === v);
 export const categories = ["general", "service", "project", "billing"] as const;
 export const ratings = ["helpful", "incorrect", "incomplete", "other"] as const;
 export const versionValid = (v: unknown): v is string =>

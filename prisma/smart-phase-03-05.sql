@@ -3,9 +3,12 @@ CREATE EXTENSION IF NOT EXISTS vector;
 CREATE SCHEMA IF NOT EXISTS octalve_smart;
 CREATE TABLE IF NOT EXISTS octalve_smart.versions (
   version text PRIMARY KEY CHECK (version ~ '^[a-f0-9]{64}$'),
-  model text NOT NULL CHECK (model = 'text-embedding-3-small'),
+  model text NOT NULL CHECK (model IN ('text-embedding-3-small', 'gemini-embedding-001')),
   indexed_at timestamptz(3) NOT NULL DEFAULT now()
 );
+ALTER TABLE octalve_smart.versions DROP CONSTRAINT IF EXISTS versions_model_check;
+ALTER TABLE octalve_smart.versions ADD CONSTRAINT versions_model_check
+  CHECK (model IN ('text-embedding-3-small', 'gemini-embedding-001'));
 CREATE TABLE IF NOT EXISTS octalve_smart.documents (
   version text NOT NULL REFERENCES octalve_smart.versions(version) ON DELETE CASCADE,
   id text NOT NULL,

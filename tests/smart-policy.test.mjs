@@ -5,6 +5,7 @@ import {
   transition,
   tokenMatches,
   vectorText,
+  modelValid,
   category,
   cleanText,
   boundedJson,
@@ -85,4 +86,10 @@ test("bounded body and origin protection", async () => {
       100,
     ),
   );
+});
+
+test("only explicitly supported embedding models are accepted", () => {
+  assert.equal(modelValid("text-embedding-3-small"), true);
+  assert.equal(modelValid("gemini-embedding-001"), true);
+  assert.equal(modelValid("arbitrary"), false);
 });
