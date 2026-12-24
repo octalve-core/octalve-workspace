@@ -1,5 +1,7 @@
 name: Smart verification (isolated PostgreSQL)
 on:
+  push:
+    branches: [main]
   pull_request:
     paths:
       - 'src/**'
