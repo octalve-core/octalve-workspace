@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { cleanText, idValid } from "./policy";
+import { approvalMode, mayReview } from "./approval-mode";
 import {
   defaultConfig,
   parseConfig,
@@ -35,6 +36,7 @@ export async function recordEvaluation(body: Record<string, unknown>) {
 }
 export async function reviewPolicy(
   actor: string,
+  sessionId: string,
   body: Record<string, unknown>,
 ) {
   if (body.action === "propose") {
@@ -58,6 +60,9 @@ export async function reviewPolicy(
   )
     throw new Error("Invalid review");
   return prisma.$transaction(async (tx) => {
+    // Recheck the live actor and non-impersonated session under shared row locks.
+    const [authorized] = await tx.$queryRaw<{ id: string }[]>`SELECT u.id FROM public."User" u JOIN public."Session" s ON s."userId"=u.id WHERE u.id=${actor} AND u.role='SUPER_ADMIN' AND NOT COALESCE(u.banned,false) AND u."deactivatedAt" IS NULL AND s.id=${sessionId} AND s."expiresAt">now() AND s."impersonatedBy" IS NULL FOR SHARE OF u,s`;
+    if (!authorized) throw new Error("Administrator session expired");
     const [request] = await tx.$queryRaw<
       {
         id: string;
@@ -69,11 +74,9 @@ export async function reviewPolicy(
     >`SELECT id,author_id,base_revision,config,status FROM octalve_smart.policy_requests WHERE id=${body.id} FOR UPDATE`;
     if (
       !request ||
-      request.status !== "PENDING" ||
-      !request.author_id ||
-      request.author_id === actor
+      !mayReview(approvalMode(), actor, request.author_id, request.status)
     )
-      throw new Error("Independent pending review required");
+      throw new Error("Eligible pending review required");
     if (body.status === "REJECTED") {
       await tx.$executeRaw`UPDATE octalve_smart.policy_requests SET status='REJECTED',reviewer_id=${actor},reviewed_at=now() WHERE id=${request.id}`;
       return { ok: true };
@@ -157,7 +160,7 @@ export async function dashboard(days: number) {
     prisma.$queryRaw`SELECT v.version,v.model,v.indexed_at,count(d.id)::int AS documents FROM octalve_smart.versions v LEFT JOIN octalve_smart.documents d ON d.version=v.version GROUP BY v.version ORDER BY v.indexed_at DESC LIMIT 100`,
     prisma.$queryRaw`SELECT id,version,mode,cases,recall,mrr,abstention,challenge_cases,challenge_recall,hybrid_cases,dataset_hash,locales,created_at FROM octalve_smart.evaluation_runs ORDER BY created_at DESC LIMIT 30`,
     readPolicy(),
-    prisma.$queryRaw`SELECT id,base_revision,config,prior_config,reason,status,created_at,reviewed_at FROM octalve_smart.policy_requests ORDER BY created_at DESC LIMIT 30`,
+    prisma.$queryRaw`SELECT id,author_id,reviewer_id,base_revision,config,prior_config,reason,status,created_at,reviewed_at FROM octalve_smart.policy_requests ORDER BY created_at DESC LIMIT 30`,
   ]);
   const rates = rateCard();
   const providerRows = providers.map((p) => {
@@ -191,5 +194,6 @@ export async function dashboard(days: number) {
     policy,
     requests,
     adminControl: process.env.SMART_ADMIN_CONTROL_ENABLED === "true",
+    approvalMode: approvalMode(),
   };
 }

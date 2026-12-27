@@ -18,7 +18,13 @@ export function Controls({
   busy: boolean;
 }) {
   const [config, setConfig] = useState<Config>(data.policy),
-    [reason, setReason] = useState("");
+    [reason, setReason] = useState(""),
+    [password, setPassword] = useState("");
+  async function review(id: string, status: "APPLIED" | "REJECTED") {
+    const credential = password;
+    setPassword("");
+    await onSubmit({ action: "review", id, status, password: credential });
+  }
   return (
     <div className="space-y-4">
       <article className={card}>
@@ -73,7 +79,7 @@ export function Controls({
           Propose runtime policy · revision {data.policy.revision}
         </h2>
         <p className="text-sm text-slate-500">
-          A different administrator must approve. Control is opt-in on Holding;
+          {data.approvalMode === "single" ? "Single Super Admin approval is enabled; you may review your own proposal with fresh password verification." : "A different Super Admin must approve with fresh password verification."} Control is opt-in on Holding;
           environment feature flags remain upper bounds. Rollback restores a
           prior policy, not a website deployment.
         </p>
@@ -147,11 +153,16 @@ export function Controls({
           />
         </label>
         <button className={button} disabled={busy}>
-          Submit for independent review
+          Submit for review
         </button>
       </form>
       <article className={card}>
         <h2 className="font-semibold">Publishing and rollback history</h2>
+        <label className="mt-3 block text-sm">
+          Re-enter your Workspace password to approve or reject a pending proposal
+          <input className={input} type="password" autoComplete="current-password"
+            value={password} onChange={(e) => setPassword(e.target.value)} maxLength={128} />
+        </label>
         <div className="mt-4 space-y-3">
           {data.requests.map((r) => (
             <div
@@ -168,33 +179,25 @@ export function Controls({
                 hybrid {r.config.hybrid ? "on" : "off"} ·{" "}
                 {r.config.approvedVersion?.slice(0, 12) ?? "no index"}
               </p>
-              {r.status === "PENDING" && (
+              <p className="mt-1 break-all text-xs text-slate-500">
+                Author: {r.author_id ?? "Removed administrator"} · Reviewer: {r.reviewer_id ?? "Not recorded"}
+                {r.reviewed_at ? " · " + date(r.reviewed_at) : ""}
+              </p>
+              {r.status === "PENDING" && r.author_id && (data.approvalMode === "single" || r.author_id !== data.actorId) && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || !password}
                     className={button}
-                    onClick={() =>
-                      void onSubmit({
-                        action: "review",
-                        id: r.id,
-                        status: "APPLIED",
-                      })
-                    }
+                    onClick={() => void review(r.id, "APPLIED")}
                   >
                     Approve and apply
                   </button>
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || !password}
                     className="rounded-lg border border-slate-300 px-3 py-2"
-                    onClick={() =>
-                      void onSubmit({
-                        action: "review",
-                        id: r.id,
-                        status: "REJECTED",
-                      })
-                    }
+                    onClick={() => void review(r.id, "REJECTED")}
                   >
                     Reject
                   </button>
