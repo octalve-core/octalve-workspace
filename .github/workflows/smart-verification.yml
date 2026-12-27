@@ -48,7 +48,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec prisma generate
       - run: pnpm exec tsc --noEmit
-      - run: node --test tests/smart-policy.test.mjs tests/smart-auth-origins.test.mjs tests/smart-preview.test.mjs
+      - run: node --test tests/smart-policy.test.mjs tests/smart-auth-origins.test.mjs tests/smart-preview.test.mjs tests/smart-approval-mode.test.mjs
       # This URL is the disposable service container above, not a deployed database.
       - run: pnpm exec prisma db push
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/smart-phase-03-05.sql
@@ -61,6 +61,7 @@ jobs:
           SMART_WORKSPACE_SERVICE_TOKEN: disposable-ci-service-token-not-production
           SMART_WORKSPACE_INDEX_TOKEN: disposable-ci-index-token-not-production
           AUTH_REQUIRE_EMAIL_VERIFICATION: 'false'
+          SMART_POLICY_APPROVAL_MODE: 'single'
         run: |
           pnpm start > /tmp/smart-workspace.log 2>&1 &
           server=$!

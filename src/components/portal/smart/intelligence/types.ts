@@ -6,6 +6,8 @@ export type Config = {
 };
 export type IntelligenceData = {
   days: number;
+  approvalMode: "single" | "dual";
+  actorId: string;
   turns: {
     total: number;
     complete: number;
@@ -64,6 +66,8 @@ export type IntelligenceData = {
   policy: Config & { revision: number };
   requests: {
     id: string;
+    author_id: string | null;
+    reviewer_id: string | null;
     base_revision: number;
     config: Config;
     prior_config: Config | null;
