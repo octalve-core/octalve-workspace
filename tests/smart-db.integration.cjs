@@ -69,6 +69,13 @@ test("real PostgreSQL: one-time handoff, visibility, assignment, scoped status, 
           email: a.id + "@example.invalid",
         },
       });
+    for (const a of [actors.admin, actors.reviewer]) {
+      a.sessionId = randomUUID();
+      await prisma.session.create({ data: {
+        id: a.sessionId, token: randomUUID(), userId: a.id,
+        expiresAt: new Date(Date.now() + 3600_000),
+      } });
+    }
     const { code } = await internalAction({
       action: "handoff",
       category: "service",
@@ -258,21 +265,24 @@ test("real PostgreSQL: one-time handoff, visibility, assignment, scoped status, 
       preferredProvider: "environment",
       allowFallback: false,
     };
-    await reviewPolicy(actors.admin.id, {
+    await reviewPolicy(actors.admin.id, actors.admin.sessionId, {
       action: "propose",
       config,
       reason: "CI synthetic qualification",
     });
     const proposal = (await dashboard(7)).requests[0];
+    await assert.rejects(reviewPolicy(actors.reviewer.id, "missing-session", {
+      action: "review", id: proposal.id, status: "APPLIED",
+    }));
     await assert.rejects(
-      reviewPolicy(actors.admin.id, {
+      reviewPolicy(actors.admin.id, actors.admin.sessionId, {
         action: "review",
         id: proposal.id,
         status: "APPLIED",
       }),
     );
     await assert.rejects(
-      reviewPolicy(actors.reviewer.id, {
+      reviewPolicy(actors.reviewer.id, actors.reviewer.sessionId, {
         action: "review",
         id: proposal.id,
         status: "APPLIED",
@@ -299,14 +309,14 @@ test("real PostgreSQL: one-time handoff, visibility, assignment, scoped status, 
         abstention: 0.95,
       })),
     });
-    await reviewPolicy(actors.reviewer.id, {
+    await reviewPolicy(actors.reviewer.id, actors.reviewer.sessionId, {
       action: "review",
       id: proposal.id,
       status: "APPLIED",
     });
     assert.equal((await readPolicy()).approvedVersion, version);
     assert.equal((await readPolicy()).hybrid, true);
-    await reviewPolicy(actors.admin.id, {
+    await reviewPolicy(actors.admin.id, actors.admin.sessionId, {
       action: "propose",
       config: { ...config, hybrid: false },
       reason: "CI rollback",
@@ -314,7 +324,7 @@ test("real PostgreSQL: one-time handoff, visibility, assignment, scoped status, 
     const rollback = (await dashboard(7)).requests.find(
       (r) => r.status === "PENDING",
     );
-    await reviewPolicy(actors.reviewer.id, {
+    await reviewPolicy(actors.reviewer.id, actors.reviewer.sessionId, {
       action: "review",
       id: rollback.id,
       status: "APPLIED",

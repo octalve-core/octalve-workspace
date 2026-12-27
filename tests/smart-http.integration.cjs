@@ -142,7 +142,7 @@ test("authenticated customer and administrator HTTP support journeys", async () 
     assert.ok(dashboard.policy);
     assert.equal(dashboard.approvalMode, "single");
     const path = "/api/smart/intelligence";
-    const config = { approvedVersion: null, hybrid: false, preferredProvider: "environment", allowFallback: false };
+    const config = { approvedVersion: null, hybrid: false, preferredProvider: "environment", allowFallback: !dashboard.policy.allowFallback };
     const propose = async (config, reason) => {
       await request(path, { cookie: admin.cookie, body: { action: "propose", config, reason } });
       const { data } = await request(path, { cookie: admin.cookie });
@@ -160,7 +160,7 @@ test("authenticated customer and administrator HTTP support journeys", async () 
     await review(stale.id, password, 409);
     const applied = (await request(path, { cookie: admin.cookie })).data;
     assert.equal(applied.policy.revision, dashboard.policy.revision + 1);
-    assert.equal(applied.policy.allowFallback, false);
+    assert.equal(applied.policy.allowFallback, config.allowFallback);
     const history = applied.requests.find(r => r.id === proposal.id);
     assert.equal(history.author_id, admin.id);
     assert.equal(history.reviewer_id, admin.id);
